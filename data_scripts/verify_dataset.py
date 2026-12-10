@@ -103,6 +103,7 @@ def structural_stats(path: str, limit: int) -> dict:
 
     distinct_positions: set[int] = set()
     prefixes_by_depth: list[set[int]] = []
+    positions_by_depth: list[set[int]] = []
     positions = 0
     plies_total = 0
     games = 0
@@ -137,7 +138,9 @@ def structural_stats(path: str, limit: int) -> dict:
 
                 while len(prefixes_by_depth) <= depth:
                     prefixes_by_depth.append(set())
+                    positions_by_depth.append(set())
                 prefixes_by_depth[depth].add(prefix_hash)
+                positions_by_depth[depth].add(key)
                 distinct_positions.add(key)
                 positions += 1
 
@@ -149,6 +152,21 @@ def structural_stats(path: str, limit: int) -> dict:
     for d in range(len(prefixes_by_depth) - 1):
         parent = len(prefixes_by_depth[d])
         branching.append(len(prefixes_by_depth[d + 1]) / parent if parent else 0.0)
+
+    # Per-ply transposition saving: at ply d the trie must hold one node per
+    # distinct move order, whereas a position index holds one entry per
+    # distinct board.  The gap is where transpositions actually live, and it
+    # is strongly depth-dependent: in the first few plies almost nothing
+    # transposes, in the middle opening a great deal does, and deep in the
+    # game most lines are unique again.
+    saving_by_depth: list[float] = []
+    for d in range(len(prefixes_by_depth)):
+        pref = len(prefixes_by_depth[d])
+        saving_by_depth.append(
+            100.0 * (pref - len(positions_by_depth[d])) / pref if pref else 0.0)
+
+    best_depth = max(range(len(saving_by_depth)), key=lambda d: saving_by_depth[d]) \
+        if saving_by_depth else -1
 
     return {
         "games_scanned": games,
@@ -163,6 +181,10 @@ def structural_stats(path: str, limit: int) -> dict:
         "branching_by_depth": [round(b, 3) for b in branching],
         "unique_prefixes_by_depth": [len(s) for s in prefixes_by_depth],
         "mean_plies": (plies_total / games) if games else 0.0,
+        "saving_by_depth": [round(v, 2) for v in saving_by_depth],
+        "peak_saving_ply": best_depth + 1,
+        "peak_saving_pct": round(saving_by_depth[best_depth], 2) if best_depth >= 0 else 0.0,
+        "unique_positions_by_depth": [len(s) for s in positions_by_depth],
     }
 
 
@@ -235,6 +257,11 @@ def main() -> int:
             shown = ", ".join(f"d{d + 1}={depths[d]:,}"
                               for d in (0, 1, 3, 7, 15, len(depths) - 1) if d < len(depths))
             print(f"  trie width         : {shown}")
+            print(f"  peak transposition : {stats['peak_saving_pct']:.1f}% "
+                  f"at ply {stats['peak_saving_ply']}")
+            print("  saving by ply      : " + ", ".join(
+                f"p{d + 1}={stats['saving_by_depth'][d]:.1f}%"
+                for d in range(0, min(len(depths), 24), 4)))
 
     print()
     return exit_code
