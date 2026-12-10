@@ -1,0 +1,58 @@
+
+=== data/processed/games_10k.uci ==============================
+  games in file      : 10,000
+  legality replay    : PASS (2,000 games fully replayed)
+  structural scan    : 10,000 games (whole file)
+  mean plies/game    : 29.25
+  positions reached  : 292,520
+  distinct prefixes  : 236,318  (what the TRIE must store)
+  distinct positions : 228,165  (what the HASH TABLE stores)
+  transposition gain : 3.5% fewer nodes
+  mean branching     : 1.57 moves/position
+  trie width         : d1=17, d2=179, d4=2,095, d8=8,001, d16=9,773, d30=9,107
+  peak transposition : 22.8% at ply 5
+  saving by ply      : p1=0.0%, p5=22.8%, p9=10.6%, p13=2.5%, p17=0.6%, p21=0.2%
+
+=== data/processed/games_25k.uci ==============================
+  games in file      : 25,000
+  legality replay    : PASS (2,000 games fully replayed)
+  structural scan    : 25,000 games (whole file)
+  mean plies/game    : 29.25
+  positions reached  : 731,330
+  distinct prefixes  : 575,066  (what the TRIE must store)
+  distinct positions : 550,213  (what the HASH TABLE stores)
+  transposition gain : 4.3% fewer nodes
+  mean branching     : 1.64 moves/position
+  trie width         : d1=20, d2=211, d4=3,517, d8=18,062, d16=24,417, d30=22,800
+  peak transposition : 27.2% at ply 5
+  saving by ply      : p1=0.0%, p5=27.2%, p9=14.9%, p13=4.1%, p17=0.9%, p21=0.2%
+
+=== data/processed/games_50k.uci ==============================
+  games in file      : 50,000
+  legality replay    : PASS (2,000 games fully replayed)
+  structural scan    : 50,000 games (whole file)
+  mean plies/game    : 29.28
+  positions reached  : 1,463,841
+  distinct prefixes  : 1,122,596  (what the TRIE must store)
+  distinct positions : 1,063,361  (what the HASH TABLE stores)
+  transposition gain : 5.3% fewer nodes
+  mean branching     : 1.74 moves/position
+  trie width         : d1=20, d2=245, d4=4,911, d8=32,417, d16=48,700, d30=45,683
+  peak transposition : 31.1% at ply 5
+  saving by ply      : p1=0.0%, p5=31.1%, p9=19.7%, p13=6.5%, p17=1.5%, p21=0.3%
+
+=== data/processed/games_100k.uci =============================
+  games in file      : 100,000
+  legality replay    : PASS (2,000 games fully replayed)
+  structural scan    : 100,000 games (whole file)
+  mean plies/game    : 29.29
+  positions reached  : 2,928,624
+  distinct prefixes  : 2,197,619  (what the TRIE must store)
+  distinct positions : 2,062,876  (what the HASH TABLE stores)
+  transposition gain : 6.1% fewer nodes
+  mean branching     : 1.85 moves/position
+  trie width         : d1=20, d2=269, d4=6,976, d8=58,299, d16=97,000, d30=91,494
+  peak transposition : 34.0% at ply 5
+  saving by ply      : p1=0.0%, p5=34.0%, p9=24.1%, p13=8.9%, p17=2.1%, p21=0.5%
+
+
