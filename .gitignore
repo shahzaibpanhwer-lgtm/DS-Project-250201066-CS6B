@@ -21,6 +21,11 @@ venv/
 # ---- Datasets (raw archives and generated slices are never committed) ----
 # The directories themselves are kept, so a fresh clone has the layout and
 # the instructions for regenerating their contents.
+# Everything under data/ is generated or downloaded, whatever it is named,
+# so the default is to ignore it and allow back only the two placeholders.
+data/*
+!data/raw/
+!data/processed/
 data/raw/*
 !data/raw/README.txt
 data/processed/*
