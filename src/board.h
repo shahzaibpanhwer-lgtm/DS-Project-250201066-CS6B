@@ -23,6 +23,8 @@
 #include <cstdint>
 #include <string>
 
+#include "move.h"
+
 namespace chesstrie {
 
 // Piece codes. 0 is an empty square; white pieces are 1..6, black are 7..12.
@@ -57,6 +59,10 @@ public:
     // It does not check full legality: dataset moves are pre-validated.
     bool apply_uci(const char* move);
     bool apply_uci(const std::string& move) { return apply_uci(move.c_str()); }
+
+    // The same, for a move already packed into 16 bits (see move.h). This is
+    // what the index structures call: no text parsing on the hot path.
+    bool apply(Move move);
 
     // The current position's 64-bit Zobrist key, kept up to date by apply_uci.
     uint64_t hash() const { return hash_; }
