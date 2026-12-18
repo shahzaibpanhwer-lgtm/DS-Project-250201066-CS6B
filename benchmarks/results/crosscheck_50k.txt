@@ -1,0 +1,5 @@
+games 50000 | trie nodes 1122597 | hash entries 1063362
+queries 10000 | array==trie checked 10000 | hash==brute force checked 304
+queries where transpositions added games: 1851 (18.5%)
+csv,50000,10000,1851,1122597,1063362
+PASS (0 failures)
