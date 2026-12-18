@@ -133,16 +133,15 @@ uint64_t Board::ep_key() const {
 }
 
 bool Board::apply_uci(const char* m) {
-    // ---- parse --------------------------------------------------------
-    if (!m || !m[0] || !m[1] || !m[2] || !m[3]) return false;
-    int from = parse_square(m[0], m[1]);
-    int to   = parse_square(m[2], m[3]);
-    if (from == NO_SQUARE || to == NO_SQUARE || from == to) return false;
+    Move move = parse_move(m);
+    return move != NO_MOVE && apply(move);
+}
 
-    char promo = m[4];
-    if (promo != '\0' && promo != 'q' && promo != 'r' && promo != 'b' && promo != 'n')
-        return false;
-    if (promo != '\0' && m[5] != '\0') return false;
+bool Board::apply(Move move) {
+    if (move == NO_MOVE) return false;
+    const int from  = move_from(move);
+    const int to    = move_to(move);
+    const int promo = move_promo(move);   // 0 none, 1 n, 2 b, 3 r, 4 q
 
     uint8_t piece = squares_[from];
     if (piece == EMPTY) return false;
@@ -179,14 +178,10 @@ bool Board::apply_uci(const char* m) {
     // ---- the move itself ----------------------------------------------
     clear(to);        // ordinary capture (no-op if the square is empty)
     clear(from);
-    if (promo != '\0') {
-        uint8_t base = white_to_move_ ? 0 : 6;
-        switch (promo) {
-            case 'q': piece = base + W_QUEEN;  break;
-            case 'r': piece = base + W_ROOK;   break;
-            case 'b': piece = base + W_BISHOP; break;
-            case 'n': piece = base + W_KNIGHT; break;
-        }
+    if (promo != 0) {
+        // promo 1..4 = knight, bishop, rook, queen = W_KNIGHT..W_QUEEN (2..5)
+        // for white, and six higher for black.
+        piece = static_cast<uint8_t>((white_to_move_ ? 0 : 6) + W_PAWN + promo);
     }
     put(to, piece);
 

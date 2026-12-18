@@ -1,39 +1,54 @@
 # ChessTrie - build
 #
-#   make test           build and run the unit tests
-#   make replay_check   build the dataset replay tool
+#   make                build everything into build/
+#   make test           build and run all unit tests
+#   make bench          run the full benchmark (needs data/processed/*.uci)
 #   make clean          remove build/
 #
-# The main ./build/chesstrie program is added once the three index
-# structures exist.
+# Works with g++ or clang++ on Linux and macOS, and on Windows inside the
+# MSYS2 UCRT64 terminal (see README, section 4).
 
 CXX      ?= g++
 CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra -Wpedantic
 BUILD    := build
 
-CORE_SRC := src/board.cpp
+# Peak-memory reading on Windows needs the process-status library.
+ifeq ($(OS),Windows_NT)
+LDLIBS   += -lpsapi
+endif
+
+CORE_SRC := src/board.cpp src/game.cpp src/array_index.cpp src/trie_index.cpp src/hash_index.cpp
 CORE_OBJ := $(CORE_SRC:src/%.cpp=$(BUILD)/%.o)
+HEADERS  := $(wildcard src/*.h)
 
-.PHONY: all test replay_check clean
+PROGRAMS := $(BUILD)/chesstrie $(BUILD)/bench
+TESTS    := $(BUILD)/test_board $(BUILD)/test_index $(BUILD)/crosscheck $(BUILD)/replay_check
 
-all: $(BUILD)/test_board $(BUILD)/replay_check
+.PHONY: all test bench clean
+
+all: $(PROGRAMS) $(TESTS)
 
 $(BUILD):
 	mkdir -p $(BUILD)
 
-$(BUILD)/%.o: src/%.cpp src/*.h | $(BUILD)
+$(BUILD)/%.o: src/%.cpp $(HEADERS) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-$(BUILD)/test_board: tests/test_board.cpp $(CORE_OBJ) | $(BUILD)
-	$(CXX) $(CXXFLAGS) $^ -o $@
+$(BUILD)/chesstrie: src/main.cpp $(CORE_OBJ) $(HEADERS) | $(BUILD)
+	$(CXX) $(CXXFLAGS) src/main.cpp $(CORE_OBJ) -o $@ $(LDLIBS)
 
-$(BUILD)/replay_check: tests/replay_check.cpp $(CORE_OBJ) | $(BUILD)
-	$(CXX) $(CXXFLAGS) $^ -o $@
+$(BUILD)/bench: benchmarks/bench.cpp $(CORE_OBJ) $(HEADERS) | $(BUILD)
+	$(CXX) $(CXXFLAGS) benchmarks/bench.cpp $(CORE_OBJ) -o $@ $(LDLIBS)
 
-test: $(BUILD)/test_board
+$(BUILD)/%: tests/%.cpp $(CORE_OBJ) $(HEADERS) | $(BUILD)
+	$(CXX) $(CXXFLAGS) $< $(CORE_OBJ) -o $@ $(LDLIBS)
+
+test: $(BUILD)/test_board $(BUILD)/test_index
 	./$(BUILD)/test_board
+	./$(BUILD)/test_index
 
-replay_check: $(BUILD)/replay_check
+bench: $(BUILD)/bench
+	sh benchmarks/run_benchmarks.sh
 
 clean:
 	rm -rf $(BUILD)
