@@ -94,9 +94,11 @@ Two findings already shape the expected verdict:
 
 ## 2. Data Structures Compared
 
-All three are implemented **from scratch in C++17** — no `std::map`,
-`std::unordered_map`, or `std::set` in the core index logic. Nodes, child
-pointers, hashing, probing, and resizing are hand-written.
+All three are implemented **from scratch in C++17**: no `std::vector`,
+`std::map`, `std::unordered_map` or `std::set` in any index structure. Arrays,
+nodes, child links, hashing, probing and resizing are hand-written
+(`src/vector.h`, `src/array_index.cpp`, `src/trie_index.cpp`,
+`src/hash_index.cpp`).
 
 ### 2.1 Baseline — Dynamic Array with Linear Prefix Scan
 
@@ -113,12 +115,15 @@ every stored game, one by one.
 ### 2.2 Intermediate — Move-Sequence Trie
 
 One node per distinct move prefix. Each node carries win/draw/loss counters
-and a child list keyed by the move that leads out of it. Inserting a game
-walks it down from the root, incrementing counters along the path.
+and a first-child / next-sibling list of the moves that lead out of it. All
+nodes live in one array and link by 32-bit index. Inserting a game walks it
+down from the root, incrementing counters along the path.
 
-* Insert: **O(L)** — one node step per ply.
-* Query: **O(L)** — independent of N. This is the headline result.
-* Top-K: **O(B + B log K)** over the node's B children, already co-located.
+* Insert: **O(L · B)**: one node step per ply, scanning B siblings.
+* Query: **O(L · B)**: independent of N in theory (see the results for what
+  the memory hierarchy does to that).
+* Top-K: **O(B log K)** over the node's B children, with their statistics
+  already attached.
 * Transpositions: **not detected** — the trie is keyed on move *order*.
 * Cost: node count grows with distinct prefixes, which is the memory price.
 
@@ -137,7 +142,7 @@ geometric rehash at a 0.70 load factor.
 * Cost: a probe sequence is a cache-unfriendly random walk; collision
   behaviour is measured, not assumed.
 
-### Expected verdict (to be confirmed empirically)
+### Expected verdict (written before benchmarking)
 
 The hash table should win on query latency and memory — the dataset scan above
 already confirms it stores 6.1% fewer entries overall and 34% fewer in the
@@ -146,8 +151,20 @@ a node's children are already co-located and need no board replay. The array
 should lose decisively past N = 25k, where a single query must scan
 731,330 position records.
 
-The crossover point, the measured query latencies, and the peak RAM figures
-are reported in the technical report once the benchmark harness has run.
+### Measured verdict
+
+Two of the four predictions held and two were refuted. See Section 5 below and
+the technical report (`report/ChessTrie_Technical_Report.pdf`).
+
+| Prediction | Outcome |
+|---|---|
+| Array loses decisively past 25k | **Confirmed**: it is 120× slower than either index already at 10k, and 905× slower than the hash table at 100k |
+| Hash table wins on query latency | **Confirmed** from 25k up: 0.62 µs vs 2.01 µs for the trie at 100k |
+| Hash table wins on memory | **Refuted**: 176 MB vs 96 MB for the trie, because of empty slots and the separate edge pool |
+| Trie wins on top-K | **Refuted** beyond 10k: the trie's walk touches ~90 scattered nodes per query, so cache misses outweigh the hash table's board replay |
+
+Transpositions change the answer to **one query in five** (20.9%) at 100k
+games. That is the correctness argument for the position-keyed index.
 
 ---
 
@@ -155,16 +172,35 @@ are reported in the technical report once the benchmark harness has run.
 
 ```
 .
-├── src/                    C++17 engine — all three data structures, from scratch
-├── data_scripts/           Dataset download, PGN→UCI conversion, verification
-│   ├── prepare_dataset.py    SAN→UCI conversion + N-size slicing
-│   └── verify_dataset.py     Independent legality replay + structural stats
-├── benchmarks/             Benchmark harness and plotting
-│   └── results/              Generated CSV logs and PNG plots (git-ignored)
-├── report/                 Technical report (PDF) and its sources
-├── data/
-│   ├── raw/                  Downloaded Lichess archives (git-ignored)
-│   └── processed/            Converted .uci slices (git-ignored)
+├── src/                      C++17 engine, all from scratch
+│   ├── vector.h                hand-written growable array (used by everything)
+│   ├── move.h                  16-bit move encoding
+│   ├── board.h/.cpp            chess board + incremental Zobrist hashing
+│   ├── game.h/.cpp             Game, Stats, top-K heap, dataset loader
+│   ├── array_index.h/.cpp      Data Structure 1: array + linear scan
+│   ├── trie_index.h/.cpp       Data Structure 2: move-sequence trie
+│   ├── hash_index.h/.cpp       Data Structure 3: open-addressed Zobrist hash table
+│   ├── workload.h              seeded benchmark query generator
+│   ├── memory.h                peak-RAM reading (Linux, macOS, Windows)
+│   └── main.cpp                interactive explorer: ./build/chesstrie
+├── tests/
+│   ├── test_board.cpp          122 board checks
+│   ├── test_index.cpp          57 checks on a hand-solvable dataset
+│   ├── crosscheck.cpp          array = trie, hash = brute force, on real data
+│   └── replay_check.cpp        replays a whole dataset through the board
+├── benchmarks/
+│   ├── bench.cpp               benchmark harness (one structure per process)
+│   ├── run_benchmarks.sh       runs every size x structure x repetition
+│   ├── plot_results.py         summary tables + graphs
+│   └── results/                CSV results, summary tables, verification logs
+├── data_scripts/             Python helpers: dataset download/conversion and checks
+├── report/
+│   ├── ChessTrie_Technical_Report.pdf
+│   ├── report.md               report source
+│   ├── figures/                graphs used in the report
+│   └── build_report.py         rebuilds the PDF
+├── data/                     downloaded and generated data (git-ignored)
+├── Makefile
 └── README.md
 ```
 
@@ -209,27 +245,95 @@ No network access? Generate an equivalent synthetic corpus instead:
 python3 data_scripts/prepare_dataset.py --synthetic 100000 --out-dir data/processed
 ```
 
-### 4.3 Build and run the engine
+### 4.3 Build, test and run
 
 ```bash
-make                # builds ./build/chesstrie
-./build/chesstrie   # interactive CLI
+make                # builds everything into build/
 ```
 
-*(The C++ engine and its Makefile land in the next milestone — see the
-commit history.)*
+```bash
+make test           # 122 board checks + 57 index checks
+```
+
+```bash
+./build/chesstrie   # interactive explorer (uses data/processed/games_100k.uci)
+```
+
+Type moves in UCI notation (`e2e4 e7e5 g1f3`). The program shows the board,
+the game count and result split from all three structures with each one's
+query time, and the most played next moves. Other commands: `start`,
+`top N`, `sizes`, `help`, `quit`. For a single answer without the prompt:
+
+```bash
+./build/chesstrie --query "d2d4 g8f6 c2c4"
+```
+
+### 4.4 On Windows
+
+Install **MSYS2** from <https://www.msys2.org>, open the **MSYS2 UCRT64**
+terminal, and install the tools once:
+
+```bash
+pacman -S mingw-w64-ucrt-x86_64-gcc make git
+```
+
+Every command in this README then works unchanged inside that terminal. Do
+not run `make` from plain PowerShell or CMD: the Makefile uses `mkdir -p` and
+`rm -rf`. For the dataset scripts, install Python for Windows and run
+`pip install chess zstandard` once.
+
+### 4.5 Reproduce the benchmark and report
+
+```bash
+sh benchmarks/run_benchmarks.sh      # about 5-9 minutes; writes benchmarks/results/
+```
+
+```bash
+pip install matplotlib markdown
+```
+
+```bash
+python3 benchmarks/plot_results.py   # summary tables + report/figures/*.png
+```
+
+```bash
+python3 report/build_report.py       # rebuilds report/ChessTrie_Technical_Report.pdf
+```
 
 ---
 
 ## 5. Benchmark Summary
 
-Populated from `benchmarks/results/*.csv` once the harness has run across all
-four input sizes. Metrics: build time, mean query latency (ms), peak RSS (MB),
-and operations per second over a 10,000-operation mixed workload.
+Real Lichess games, 10,000 queries per run (prefixes of real games), **median
+of 5 runs**, single-threaded, Intel Xeon 2.30 GHz cloud VM, GCC 13.3 `-O2`.
+Full tables (p50/p99 latencies, hash probe counts, memory breakdown) are in
+[`benchmarks/results/benchmark_summary.md`](benchmarks/results/benchmark_summary.md).
 
-| N (games) | Structure | Build (ms) | Query (µs) | Peak RAM (MB) | Transpositions found |
-|---|---|---|---|---|---|
-| | | *pending* | | | |
+| N (games) | Structure | Build (ms) | Query (µs) | Top-5 (µs) | Mixed ops/s | Allocated (MB) | Peak RAM (MB) | Transpositions found |
+|---:|---|---:|---:|---:|---:|---:|---:|---|
+| 10,000 | array | 0.9 | 49.18 | 65.23 | 18,667 | 1.0 | 6.7 | no |
+| 10,000 | trie | 9.9 | 0.40 | **0.42** | **2,500,784** | 6.0 | 14.4 | no |
+| 10,000 | hash | 61.6 | **0.37** | 0.57 | 2,418,663 | 17.0 | 28.6 | 8,153 positions merged; 11.5% of queries |
+| 25,000 | array | 2.0 | 136 | 173 | 6,767 | 2.1 | 9.7 | no |
+| 25,000 | trie | 41.0 | 0.94 | 0.97 | 1,048,405 | 24.0 | 43.2 | no |
+| 25,000 | hash | 204.6 | **0.63** | **0.90** | **1,959,859** | 44.0 | 62.0 | 24,853 merged; 15.0% of queries |
+| 50,000 | array | 4.2 | 281 | 363 | 3,229 | 4.1 | 15.9 | no |
+| 50,000 | trie | 99.1 | 1.35 | 1.33 | 819,295 | 48.0 | 82.8 | no |
+| 50,000 | hash | 435.5 | **0.51** | **0.71** | **1,907,863** | 88.0 | 119.6 | 59,235 merged; 18.5% of queries |
+| 100,000 | array | 9.3 | 561 | 749 | 1,535 | 8.2 | 28.3 | no |
+| 100,000 | trie | 239.5 | 2.01 | 2.17 | 495,743 | 96.0 | 161.9 | no |
+| 100,000 | hash | 1,149.5 | **0.62** | **1.03** | **1,231,901** | 176.0 | 234.7 | 134,743 merged; 20.9% of queries |
+
+"% of queries" is the share of the 10,000 benchmark queries for which the hash
+table found extra games that reached the same position by a different move
+order.
+
+**Correctness:** on every dataset size, `tests/crosscheck.cpp` confirms the
+array and trie give identical answers (statistics and full top-K lists) on
+all 10,000 queries, and the hash table matches a brute-force position scan.
+The C++ board matches python-chess on all 2,928,624 positions.
+
+![Statistics query latency](report/figures/query_latency.png)
 
 ---
 
