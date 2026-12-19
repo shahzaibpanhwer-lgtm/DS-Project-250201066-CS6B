@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ChessTrie · Opening Explorer</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <!--
+    ChessTrie web interface.
+    This page only DRAWS. Every statistic, every list of next moves and the
+    board position itself come from the C++ program (src/web_server.cpp),
+    which answers from the three data structures: array, trie and hash table.
+  -->
+  <header class="top">
+    <div>
+      <h1>ChessTrie <span class="sub">Opening Explorer</span></h1>
+      <p class="dataset" id="dataset">Connecting to the C++ engine…</p>
+    </div>
+    <p class="hint">Click a piece, then a highlighted square. Only moves that were played in
+      real games from this position are offered.</p>
+  </header>
+
+  <main class="layout">
+    <!-- Left: the board and the moves played so far -->
+    <section class="board-col" aria-label="Chess board">
+      <div class="board-wrap">
+        <div class="board" id="board" role="grid" aria-label="Chess board"></div>
+      </div>
+      <div class="turn" id="turn"></div>
+
+      <div class="controls">
+        <button id="btn-start" title="Starting position (Home)">⏮ Start</button>
+        <button id="btn-back" title="Back one move (←)">◀ Back</button>
+        <button id="btn-forward" title="Forward one move (→)">Forward ▶</button>
+        <button id="btn-flip" title="Turn the board around (F)">⇅ Flip</button>
+      </div>
+
+      <div class="card">
+        <h2>Moves played</h2>
+        <ol class="movelist" id="movelist"></ol>
+        <form class="typein" id="typein">
+          <label for="typein-text">Or type moves (UCI):</label>
+          <div class="typein-row">
+            <input id="typein-text" type="text" placeholder="e2e4 e7e5 g1f3" autocomplete="off"
+                   spellcheck="false">
+            <button type="submit">Go</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- Right: what the three data structures say about this position -->
+    <section class="stats-col">
+      <div class="error" id="error" hidden></div>
+
+      <div class="card">
+        <h2>Games that reached this position</h2>
+        <table class="results">
+          <thead>
+            <tr><th>Data structure</th><th class="num">Games</th><th>Result (White · Draw · Black)</th>
+                <th class="num">Query time</th></tr>
+          </thead>
+          <tbody id="results"></tbody>
+        </table>
+        <p class="note" id="transposition"></p>
+        <p class="footnote">Query time is the fastest of 5 runs, measured in C++ on this computer.</p>
+      </div>
+
+      <div class="next-grid">
+        <div class="card">
+          <h2><span class="dot trie"></span>Next moves · trie</h2>
+          <p class="explain">Games that played <b>exactly this move order</b>.</p>
+          <table class="next"><tbody id="trie-next"></tbody></table>
+        </div>
+        <div class="card">
+          <h2><span class="dot hash"></span>Next moves · hash table</h2>
+          <p class="explain">All games that reached <b>this position</b>, by any move order.</p>
+          <table class="next"><tbody id="hash-next"></tbody></table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>The three data structures</h2>
+        <table class="sizes">
+          <thead>
+            <tr><th>Structure</th><th class="num">Entries stored</th><th class="num">Memory</th>
+                <th class="num">Build time</th></tr>
+          </thead>
+          <tbody id="sizes"></tbody>
+        </table>
+        <p class="footnote" id="hashinfo"></p>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
