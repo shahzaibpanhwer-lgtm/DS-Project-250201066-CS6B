@@ -10,6 +10,9 @@
 #include <cstddef>
 
 #if defined(_WIN32)
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN   // keeps windows.h from clashing with winsock2.h
+#  endif
 #  ifndef NOMINMAX
 #    define NOMINMAX
 #  endif

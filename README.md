@@ -182,7 +182,9 @@ games. That is the correctness argument for the position-keyed index.
 │   ├── hash_index.h/.cpp       Data Structure 3: open-addressed Zobrist hash table
 │   ├── workload.h              seeded benchmark query generator
 │   ├── memory.h                peak-RAM reading (Linux, macOS, Windows)
-│   └── main.cpp                interactive explorer: ./build/chesstrie
+│   ├── web_server.h/.cpp       small HTTP server for the browser interface
+│   └── main.cpp                explorer: ./build/chesstrie (terminal or --web)
+├── web/                      browser interface: clickable board (HTML/CSS/JS)
 ├── tests/
 │   ├── test_board.cpp          122 board checks
 │   ├── test_index.cpp          57 checks on a hand-solvable dataset
@@ -268,7 +270,31 @@ query time, and the most played next moves. Other commands: `start`,
 ./build/chesstrie --query "d2d4 g8f6 c2c4"
 ```
 
-### 4.4 On Windows
+### 4.4 Web interface (clickable board)
+
+```bash
+./build/chesstrie --web
+```
+
+Then open **http://localhost:8080** in your browser.
+
+![ChessTrie web interface](report/figures/web_interface.png)
+
+ Click a piece, then one of
+the highlighted squares, or click a move in either "Next moves" table. The
+page shows, for the current position, the game count and result split from
+each of the three structures with its C++ query time, and the most played
+next moves by move order (trie) and by position (hash table). A green box
+appears when the hash table finds transpositions. `Back`/`Forward` (or the
+arrow keys) step through the moves, and `Flip` turns the board.
+
+The C++ program does all the work: it loads the games, builds the three
+structures and answers every click through a small built-in web server
+(`src/web_server.cpp`). The page in `web/` only draws the board and the
+tables. The server listens only on this computer (127.0.0.1). Use
+`--port 8081` if port 8080 is busy, and Ctrl+C to stop it.
+
+### 4.5 On Windows
 
 Install **MSYS2** from <https://www.msys2.org>, open the **MSYS2 UCRT64**
 terminal, and install the tools once:
@@ -282,7 +308,7 @@ not run `make` from plain PowerShell or CMD: the Makefile uses `mkdir -p` and
 `rm -rf`. For the dataset scripts, install Python for Windows and run
 `pip install chess zstandard` once.
 
-### 4.5 Reproduce the benchmark and report
+### 4.6 Reproduce the benchmark and report
 
 ```bash
 sh benchmarks/run_benchmarks.sh      # about 5-9 minutes; writes benchmarks/results/

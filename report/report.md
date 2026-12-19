@@ -198,7 +198,23 @@ position (a knight going out and back), so "games" means the same thing in all
 three structures. A query replays its moves on a board to compute the key,
 then makes one table lookup.
 
-### 3.5 Complexity summary
+### 3.5 User interfaces
+
+The same three structures can be explored two ways:
+
+* **Terminal**: `./build/chesstrie` takes moves typed in UCI notation and
+  prints the board, each structure's answer and query time, and the top-K
+  continuations.
+* **Web page**: `./build/chesstrie --web` starts a small HTTP server written
+  in C++ (`src/web_server.cpp`, BSD sockets / Winsock, bound to 127.0.0.1)
+  and serves a clickable chess board (`web/`). Each click sends the move list
+  to `/api/query`. The C++ side replays it on the `Board`, queries all three
+  structures, and returns the position (as FEN), the statistics with timings,
+  and the continuations as JSON. The page contains no chess logic: it only
+  offers the moves the hash table reports as played from the current
+  position, so every clickable move is one that occurred in a real game.
+
+### 3.6 Complexity summary
 
 *N* = games, *L* = plies in the query, *B* = branching factor (distinct next
 moves; about 2 on average, about 20 at the root), *K* = continuations wanted.
@@ -502,12 +518,13 @@ of memory access, which asymptotic analysis does not model.
 | Python 3 + `python-chess` | PGN to UCI conversion; independent verification of data and board | no (offline only) |
 | `zstandard` (Python) | decompressing the Lichess archive | no |
 | `matplotlib` (Python) | drawing the graphs in this report | no |
+| HTML, CSS, JavaScript | drawing the web interface's board and tables (no chess or statistics logic) | no |
 | GNU Make, Git, GitHub | building, version control | no |
 
 ### 6.2 AI assistance
 
-The C++ implementation, the tests, the benchmark harness, the plotting script
-and the drafting of this report were done with **Claude Code**, an AI coding
+The C++ implementation, the web interface, the tests, the benchmark harness,
+the plotting script and the drafting of this report were done with **Claude Code**, an AI coding
 assistant made by Anthropic, working in this repository at the student's
 direction. The student set the project goals, the choice of the three
 structures and the scope of each step. The assistant's commits are marked in
@@ -546,5 +563,6 @@ make                                   # builds everything into build/
 make test                              # unit tests
 sh benchmarks/run_benchmarks.sh        # about 5 to 9 minutes
 python3 benchmarks/plot_results.py     # tables + figures
-./build/chesstrie                      # interactive explorer
+./build/chesstrie                      # interactive explorer (terminal)
+./build/chesstrie --web                # clickable board at http://localhost:8080
 ```
