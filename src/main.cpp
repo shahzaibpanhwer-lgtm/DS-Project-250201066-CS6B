@@ -9,6 +9,8 @@
 //   ./build/chesstrie                                   (uses games_100k.uci)
 //   ./build/chesstrie --data data/processed/games_10k.uci
 //   ./build/chesstrie --query "e2e4 e7e5 g1f3"         (answer once and exit)
+//   ./build/chesstrie --web                             (clickable board in the
+//                                                         browser: localhost:8080)
 //
 // Moves are in UCI notation: from-square then to-square, e.g. e2e4, g1f3.
 // Castling is the king's move (e1g1); promotion adds a letter (e7e8q).
@@ -17,6 +19,7 @@
 #include "hash_index.h"
 #include "memory.h"
 #include "trie_index.h"
+#include "web_server.h"
 
 #include <chrono>
 #include <cstdio>
@@ -195,15 +198,18 @@ void print_help(int top_k) {
 }
 
 void usage(const char* prog) {
-    std::printf("usage: %s [--data FILE.uci] [--games N] [--top K] [--query \"e2e4 e7e5 ...\"]\n",
-                prog);
+    std::printf("usage: %s [--data FILE.uci] [--games N] [--top K] [--query \"e2e4 e7e5 ...\"]\n"
+                "       %s --web [--port 8080] [--web-dir web]   (browser interface)\n",
+                prog, prog);
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
     std::string data = DEFAULT_DATA, one_query;
-    bool have_query = false;
+    bool have_query = false, web = false;
+    int port = 8080;
+    std::string web_dir = "web";
     size_t max_games = 0;
     int top_k = 5;
 
@@ -213,6 +219,9 @@ int main(int argc, char** argv) {
         else if (a == "--games" && i + 1 < argc)                 max_games = std::strtoul(argv[++i], nullptr, 10);
         else if (a == "--top" && i + 1 < argc)                   top_k = std::atoi(argv[++i]);
         else if ((a == "--query" || a == "-q") && i + 1 < argc) { one_query = argv[++i]; have_query = true; }
+        else if (a == "--web")                                   web = true;
+        else if (a == "--port" && i + 1 < argc)                  port = std::atoi(argv[++i]);
+        else if (a == "--web-dir" && i + 1 < argc)               web_dir = argv[++i];
         else if (a == "--help" || a == "-h") { usage(argv[0]); return 0; }
         else { usage(argv[0]); return 2; }
     }
@@ -244,6 +253,22 @@ int main(int argc, char** argv) {
     for (const Game& g : games) ex.hash.insert(g);
     double hash_ms = micros_since(t0) / 1000.0;
     games.release();
+
+    if (web) {
+        std::printf("\n  %s games loaded from %s\n", with_commas(ex.games).c_str(), data.c_str());
+        std::printf("  built: array %.0f ms | trie %.0f ms | hash table %.0f ms\n", array_ms,
+                    trie_ms, hash_ms);
+        WebContext ctx;
+        ctx.array = &ex.array;
+        ctx.trie = &ex.trie;
+        ctx.hash = &ex.hash;
+        ctx.games = ex.games;
+        ctx.data_path = data;
+        ctx.build_ms[0] = array_ms;
+        ctx.build_ms[1] = trie_ms;
+        ctx.build_ms[2] = hash_ms;
+        return run_web_server(ctx, port, web_dir);
+    }
 
     Move moves[MAX_PLIES];
     if (have_query) {
