@@ -3,6 +3,7 @@
 #   make                build everything into build/
 #   make test           build and run all unit tests
 #   make bench          run the full benchmark (needs data/processed/*.uci)
+#   make web            build and start the browser interface (localhost:8080)
 #   make clean          remove build/
 #
 # Works with g++ or clang++ on Linux and macOS, and on Windows inside the
@@ -12,9 +13,10 @@ CXX      ?= g++
 CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra -Wpedantic
 BUILD    := build
 
-# Peak-memory reading on Windows needs the process-status library.
+# On Windows: peak-memory reading needs the process-status library, and the
+# web interface needs Winsock.
 ifeq ($(OS),Windows_NT)
-LDLIBS   += -lpsapi
+LDLIBS   += -lpsapi -lws2_32
 endif
 
 CORE_SRC := src/board.cpp src/game.cpp src/array_index.cpp src/trie_index.cpp src/hash_index.cpp
@@ -24,7 +26,7 @@ HEADERS  := $(wildcard src/*.h)
 PROGRAMS := $(BUILD)/chesstrie $(BUILD)/bench
 TESTS    := $(BUILD)/test_board $(BUILD)/test_index $(BUILD)/crosscheck $(BUILD)/replay_check
 
-.PHONY: all test bench clean
+.PHONY: all test bench web clean
 
 all: $(PROGRAMS) $(TESTS)
 
@@ -34,8 +36,8 @@ $(BUILD):
 $(BUILD)/%.o: src/%.cpp $(HEADERS) | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-$(BUILD)/chesstrie: src/main.cpp $(CORE_OBJ) $(HEADERS) | $(BUILD)
-	$(CXX) $(CXXFLAGS) src/main.cpp $(CORE_OBJ) -o $@ $(LDLIBS)
+$(BUILD)/chesstrie: src/main.cpp $(BUILD)/web_server.o $(CORE_OBJ) $(HEADERS) | $(BUILD)
+	$(CXX) $(CXXFLAGS) src/main.cpp $(BUILD)/web_server.o $(CORE_OBJ) -o $@ $(LDLIBS)
 
 $(BUILD)/bench: benchmarks/bench.cpp $(CORE_OBJ) $(HEADERS) | $(BUILD)
 	$(CXX) $(CXXFLAGS) benchmarks/bench.cpp $(CORE_OBJ) -o $@ $(LDLIBS)
@@ -49,6 +51,9 @@ test: $(BUILD)/test_board $(BUILD)/test_index
 
 bench: $(BUILD)/bench
 	sh benchmarks/run_benchmarks.sh
+
+web: $(BUILD)/chesstrie
+	./$(BUILD)/chesstrie --web
 
 clean:
 	rm -rf $(BUILD)
