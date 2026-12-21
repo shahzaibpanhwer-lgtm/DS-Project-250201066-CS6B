@@ -15,6 +15,28 @@ Institute of Space Technology, Department of Computing
 
 ---
 
+## Quick start (no download needed)
+
+A 2,000-game sample of the real dataset is committed in `data/sample/`, so a
+fresh clone can build, test and run straight away:
+
+```bash
+make            # build everything into build/
+```
+
+```bash
+make test       # 5 unit-test programs (340 checks) + cross-check + replay check
+```
+
+```bash
+make demo       # interactive explorer on the sample
+```
+
+For the full 100,000-game dataset and the benchmark, see [section 4](#4-build--run).
+Design decisions are explained in [`docs/DESIGN.md`](docs/DESIGN.md).
+
+---
+
 ## 1. Problem Statement
 
 Chess players study openings by asking a database a simple question:
@@ -184,12 +206,16 @@ games. That is the correctness argument for the position-keyed index.
 │   ├── hash_index.h/.cpp       Data Structure 3: open-addressed Zobrist hash table
 │   ├── workload.h              seeded benchmark query generator
 │   ├── memory.h                peak-RAM reading (Linux, macOS, Windows)
+│   ├── export.h/.cpp           save an answer as CSV or JSON
 │   ├── web_server.h/.cpp       small HTTP server for the browser interface
 │   └── main.cpp                explorer: ./build/chesstrie (terminal or --web)
 ├── web/                      browser interface: clickable board (HTML/CSS/JS)
 ├── tests/
 │   ├── test_board.cpp          122 board checks
 │   ├── test_index.cpp          57 checks on a hand-solvable dataset
+│   ├── test_edge_cases.cpp     92 checks: bad input, empty indexes, limits
+│   ├── test_export.cpp         31 checks: exact CSV / JSON output
+│   ├── test_web.cpp            38 checks: web API answers and refusals
 │   ├── crosscheck.cpp          array = trie, hash = brute force, on real data
 │   └── replay_check.cpp        replays a whole dataset through the board
 ├── benchmarks/
@@ -203,14 +229,20 @@ games. That is the correctness argument for the position-keyed index.
 │   ├── report.md               report source
 │   ├── figures/                graphs used in the report
 │   └── build_report.py         rebuilds the PDF
-├── data/                     downloaded and generated data (git-ignored)
+├── docs/
+│   └── DESIGN.md               why each structure is built the way it is
+├── data/
+│   ├── sample/games_2k.uci     2,000 real games, committed (tests + demo)
+│   ├── raw/, processed/        downloaded and generated data (git-ignored)
+├── .github/workflows/ci.yml  build + all tests on Linux/macOS, sanitizers
 ├── Makefile
 └── README.md
 ```
 
 Raw archives and generated datasets are **excluded from version control** via
 `.gitignore`, as required by the brief. Everything needed to regenerate them
-is committed.
+is committed. The one exception is the small sample in `data/sample/`
+(about 290 KB), kept so that the tests and the demo work on a fresh clone.
 
 ---
 
@@ -256,8 +288,23 @@ make                # builds everything into build/
 ```
 
 ```bash
-make test           # 122 board checks + 57 index checks
+make test           # every test: see the table below
 ```
+
+| Test program | Checks | What it covers |
+|---|---:|---|
+| `test_board` | 122 | board moves, castling, en passant, promotion, Zobrist key |
+| `test_index` | 57 | all three structures on a 6-game dataset solvable by hand |
+| `test_edge_cases` | 92 | bad moves and files, illegal moves, empty indexes, k = 0 |
+| `test_export` | 31 | exact CSV and JSON output, file-name rules |
+| `test_web` | 38 | web API answers and every refused request |
+| `crosscheck` | 2,000 queries | array = trie, hash = brute force, on the 2k sample |
+| `replay_check` | 58,290 positions | no Zobrist drift across the 2k sample |
+
+The same tests run on every push in GitHub Actions (Ubuntu with g++ and
+clang++, macOS with clang++, and once more under AddressSanitizer and
+UndefinedBehaviorSanitizer). The CI also re-checks the sample with
+python-chess. Results are under the repository's **Actions** tab.
 
 ```bash
 ./build/chesstrie   # interactive explorer (uses data/processed/games_100k.uci)
@@ -271,6 +318,22 @@ query time, and the most played next moves. Other commands: `start`,
 ```bash
 ./build/chesstrie --query "d2d4 g8f6 c2c4"
 ```
+
+To keep an answer, save it as CSV (opens in a spreadsheet) or JSON. The file
+extension picks the format:
+
+```bash
+./build/chesstrie --query "d2d4 g8f6 c2c4" --export answer.csv
+```
+
+```bash
+./build/chesstrie --query "d2d4 g8f6 c2c4" --export answer.json
+```
+
+At the interactive prompt, `export answer.csv` saves the last answer.
+
+No dataset yet? Every command works on the committed sample too: add
+`--data data/sample/games_2k.uci`.
 
 ### 4.4 Web interface (clickable board)
 
@@ -295,6 +358,13 @@ structures and answers every click through a small built-in web server
 (`src/web_server.cpp`). The page in `web/` only draws the board and the
 tables. The server listens only on this computer (127.0.0.1). Use
 `--port 8081` if port 8080 is busy, and Ctrl+C to stop it.
+
+The server checks every request before answering. It accepts only GET.
+Requests with headers over 8 KB or URLs over 1 KB are refused, as are move
+lists with anything but UCI moves, more than 32 moves, or an impossible
+move. Each refusal comes back as a 4xx status with a short reason. A
+connection that sends nothing is dropped after 5 seconds, so it cannot block
+the server.
 
 ### 4.5 On Windows
 

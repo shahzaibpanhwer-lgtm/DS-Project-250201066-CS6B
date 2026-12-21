@@ -204,7 +204,9 @@ The same three structures can be explored two ways:
 
 * **Terminal**: `./build/chesstrie` takes moves typed in UCI notation and
   prints the board, each structure's answer and query time, and the top-K
-  continuations.
+  continuations. An answer can be saved with `--export answer.csv` (one row
+  per fact, for a spreadsheet) or `--export answer.json`, or with
+  `export FILE` at the prompt (`src/export.cpp`).
 * **Web page**: `./build/chesstrie --web` starts a small HTTP server written
   in C++ (`src/web_server.cpp`, BSD sockets / Winsock, bound to 127.0.0.1)
   and serves a clickable chess board (`web/`). Each click sends the move list
@@ -213,6 +215,15 @@ The same three structures can be explored two ways:
   and the continuations as JSON. The page contains no chess logic: it only
   offers the moves the hash table reports as played from the current
   position, so every clickable move is one that occurred in a real game.
+
+Both front ends check their input instead of trusting it. A move list longer
+than 32 moves is refused rather than silently cut (that would answer for a
+different position than the one asked about). The web server accepts only
+well-formed GET requests within size limits (8 KB of headers, 1 KB of URL)
+and only the characters a move list can contain. It answers bad input with a
+4xx status and a reason, and drops a connection that sends nothing after
+5 seconds so it cannot block the single-threaded server. The design notes in
+`docs/DESIGN.md` list every limit.
 
 ### 3.6 Complexity summary
 
@@ -285,10 +296,21 @@ repeated **5 times** and the **median** is reported.
 | `tests/test_board.cpp` | 122 checks: transpositions, castling rights, en passant, promotion, bad input | all pass |
 | `tests/test_index.cpp` | 57 checks on a 6-game dataset solvable by hand, a top-K heap, `Vector`, forced rehashing | all pass |
 | `data_scripts/check_board.py` | C++ board vs. python-chess FEN at all 2,928,624 plies | all match |
+| `tests/test_edge_cases.cpp` | 92 checks: malformed moves and files, illegal moves (board left unchanged), empty indexes, k = 0, impossible query sequences, over-long move lists | all pass |
+| `tests/test_export.cpp` | 31 checks: the exact CSV and JSON text for a hand-built answer, file-name rules | all pass |
+| `tests/test_web.cpp` | 38 checks: web API answers, JSON escaping, every refused request (bad request line, method, size, characters, too many or impossible moves), only the four static files served | all pass |
 | `tests/crosscheck.cpp` | the benchmark's 10,000 queries at every N: array = trie exactly (statistics and full top-K list); hash = brute-force position scan; hash ≥ trie | 0 failures at every N |
 
 The cross-check confirms the structures agree on the actual benchmark queries,
 not only on hand-picked cases.
+
+A 2,000-game sample of the dataset is committed (`data/sample/`), so
+`make test` runs all five unit-test programs plus the cross-check and the
+replay check without any download. GitHub Actions runs the same suite on
+every push: on Ubuntu (g++ and clang++) and macOS (clang++) with warnings
+treated as errors, again under AddressSanitizer and
+UndefinedBehaviorSanitizer, and it re-verifies the sample against
+python-chess.
 
 ## 5. Results, Discussion and Conclusion
 
@@ -560,7 +582,7 @@ curl -o data/raw/lichess_db_standard_rated_2013-01.pgn.zst \
 python3 data_scripts/prepare_dataset.py \
      --input data/raw/lichess_db_standard_rated_2013-01.pgn.zst --out-dir data/processed
 make                                   # builds everything into build/
-make test                              # unit tests
+make test                              # all tests (needs only the committed sample)
 sh benchmarks/run_benchmarks.sh        # about 5 to 9 minutes
 python3 benchmarks/plot_results.py     # tables + figures
 ./build/chesstrie                      # interactive explorer (terminal)
