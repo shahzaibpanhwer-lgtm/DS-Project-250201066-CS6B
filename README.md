@@ -1,5 +1,7 @@
 # ChessTrie — Chess Opening Explorer & Position Statistics Engine
 
+[![CI](https://github.com/shahzaibpanhwer-lgtm/DS-Project-250201066-CS6B/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/shahzaibpanhwer-lgtm/DS-Project-250201066-CS6B/actions/workflows/ci.yml)
+
 **Data Structures (209111) — Semester Project, Fall 2026**
 Institute of Space Technology, Department of Computing
 

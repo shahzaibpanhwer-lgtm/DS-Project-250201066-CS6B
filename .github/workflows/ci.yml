@@ -1,0 +1,66 @@
+# ChessTrie - continuous integration
+#
+# On every push and pull request: build with warnings as errors on Linux and
+# macOS (g++ and clang++), run every test (make test: unit tests, edge cases,
+# then the cross-check and replay check on the committed 2k-game sample), run
+# the tests again under AddressSanitizer + UndefinedBehaviorSanitizer, and
+# re-verify the sample with python-chess.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.os }} / ${{ matrix.cxx }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            cxx: g++
+          - os: ubuntu-latest
+            cxx: clang++
+          - os: macos-latest
+            cxx: clang++
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build (warnings are errors)
+        run: make -j4 CXX=${{ matrix.cxx }} CXXFLAGS="-std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror"
+
+      - name: Run all tests
+        run: make test CXX=${{ matrix.cxx }}
+
+      - name: Explorer answers a query on the sample
+        run: ./build/chesstrie --data data/sample/games_2k.uci --query "e2e4 e7e5 g1f3"
+
+  sanitizers:
+    name: sanitizers (ASan + UBSan)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test with sanitizers
+        run: |
+          make -j4 CXXFLAGS="-std=c++17 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all"
+          make test CXXFLAGS="-std=c++17 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all"
+
+  dataset:
+    name: verify sample with python-chess
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install chess
+      - name: Replay every sample game legally and re-measure it
+        run: python3 data_scripts/verify_dataset.py data/sample/games_2k.uci
+      - name: C++ board and python-chess agree on every FEN
+        run: |
+          make build/replay_check
+          python3 data_scripts/check_board.py data/sample/games_2k.uci --games 0
