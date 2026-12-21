@@ -26,7 +26,8 @@ CORE_OBJ := $(CORE_SRC:src/%.cpp=$(BUILD)/%.o)
 HEADERS  := $(wildcard src/*.h)
 
 PROGRAMS := $(BUILD)/chesstrie $(BUILD)/bench
-TESTS    := $(BUILD)/test_board $(BUILD)/test_index $(BUILD)/crosscheck $(BUILD)/replay_check
+TESTS    := $(BUILD)/test_board $(BUILD)/test_index $(BUILD)/test_edge_cases \
+            $(BUILD)/crosscheck $(BUILD)/replay_check
 
 .PHONY: all test bench web demo clean
 
@@ -55,6 +56,7 @@ $(BUILD)/%: tests/%.cpp $(CORE_OBJ) $(HEADERS) | $(BUILD)
 test: $(TESTS)
 	./$(BUILD)/test_board
 	./$(BUILD)/test_index
+	./$(BUILD)/test_edge_cases
 	./$(BUILD)/crosscheck $(SAMPLE) 2000 2000
 	./$(BUILD)/replay_check $(SAMPLE)
 
