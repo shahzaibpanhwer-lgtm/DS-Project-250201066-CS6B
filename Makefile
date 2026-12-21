@@ -28,7 +28,8 @@ HEADERS  := $(wildcard src/*.h)
 
 PROGRAMS := $(BUILD)/chesstrie $(BUILD)/bench
 TESTS    := $(BUILD)/test_board $(BUILD)/test_index $(BUILD)/test_edge_cases \
-            $(BUILD)/test_export $(BUILD)/crosscheck $(BUILD)/replay_check
+            $(BUILD)/test_export $(BUILD)/test_web \
+            $(BUILD)/crosscheck $(BUILD)/replay_check
 
 .PHONY: all test bench web demo clean
 
@@ -48,6 +49,9 @@ $(BUILD)/chesstrie: src/main.cpp $(BUILD)/web_server.o $(CORE_OBJ) $(HEADERS) | 
 $(BUILD)/bench: benchmarks/bench.cpp $(CORE_OBJ) $(HEADERS) | $(BUILD)
 	$(CXX) $(CXXFLAGS) benchmarks/bench.cpp $(CORE_OBJ) -o $@ $(LDLIBS)
 
+$(BUILD)/test_web: tests/test_web.cpp $(BUILD)/web_server.o $(CORE_OBJ) $(HEADERS) | $(BUILD)
+	$(CXX) $(CXXFLAGS) $< $(BUILD)/web_server.o $(CORE_OBJ) -o $@ $(LDLIBS)
+
 $(BUILD)/%: tests/%.cpp $(CORE_OBJ) $(HEADERS) | $(BUILD)
 	$(CXX) $(CXXFLAGS) $< $(CORE_OBJ) -o $@ $(LDLIBS)
 
@@ -59,6 +63,7 @@ test: $(TESTS)
 	./$(BUILD)/test_index
 	./$(BUILD)/test_edge_cases
 	./$(BUILD)/test_export
+	./$(BUILD)/test_web
 	./$(BUILD)/crosscheck $(SAMPLE) 2000 2000
 	./$(BUILD)/replay_check $(SAMPLE)
 

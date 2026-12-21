@@ -263,6 +263,14 @@ int main(int argc, char** argv) {
         else if (a == "--help" || a == "-h") { usage(argv[0]); return 0; }
         else { usage(argv[0]); return 2; }
     }
+    if (top_k < 1 || top_k > 64) {
+        std::fprintf(stderr, "error: --top must be from 1 to 64\n");
+        return 2;
+    }
+    if (port < 1 || port > 65535) {
+        std::fprintf(stderr, "error: --port must be from 1 to 65535\n");
+        return 2;
+    }
     if (!export_path.empty()) {
         if (!have_query) {
             std::fprintf(stderr, "error: --export needs --query (at the prompt, use: export FILE)\n");
@@ -320,11 +328,18 @@ int main(int argc, char** argv) {
         return run_web_server(ctx, port, web_dir);
     }
 
-    Move moves[MAX_PLIES];
+    // One slot more than allowed, so a list that is too long is reported
+    // instead of being cut short without a word.
+    Move moves[MAX_PLIES + 1];
     if (have_query) {
-        int len = parse_move_list(one_query, moves, MAX_PLIES, err);
+        int len = parse_move_list(one_query, moves, MAX_PLIES + 1, err);
         if (len < 0) {
             std::fprintf(stderr, "error: '%s' is not a move in UCI notation\n", err.c_str());
+            return 2;
+        }
+        if (len > MAX_PLIES) {
+            std::fprintf(stderr, "error: at most %d moves (the dataset keeps only the opening)\n",
+                         MAX_PLIES);
             return 2;
         }
         if (!ex.answer(moves, len)) return 1;
@@ -371,10 +386,15 @@ int main(int argc, char** argv) {
 
         int len = 0;
         if (line != "start") {
-            len = parse_move_list(line, moves, MAX_PLIES, err);
+            len = parse_move_list(line, moves, MAX_PLIES + 1, err);
             if (len < 0) {
                 std::printf("  '%s' is not a move. Use UCI notation like e2e4 (type help).\n",
                             err.c_str());
+                continue;
+            }
+            if (len > MAX_PLIES) {
+                std::printf("  At most %d moves: the dataset keeps only the opening.\n",
+                            MAX_PLIES);
                 continue;
             }
         }

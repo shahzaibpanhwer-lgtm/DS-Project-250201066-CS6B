@@ -63,16 +63,45 @@ bool send_all(socket_t s, const std::string& data) {
     return true;
 }
 
-void respond(socket_t s, int status, const char* content_type, const std::string& body) {
-    const char* reason = status == 200 ? "OK" : status == 404 ? "Not Found"
-                       : status == 405 ? "Method Not Allowed" : "Bad Request";
+const char* reason_phrase(int status) {
+    switch (status) {
+        case 200: return "OK";
+        case 400: return "Bad Request";
+        case 404: return "Not Found";
+        case 405: return "Method Not Allowed";
+        case 408: return "Request Timeout";
+        case 414: return "URI Too Long";
+        case 431: return "Request Header Fields Too Large";
+        default:  return "Error";
+    }
+}
+
+void respond(socket_t s, const HttpResponse& r) {
     std::ostringstream head;
-    head << "HTTP/1.1 " << status << ' ' << reason << "\r\n"
-         << "Content-Type: " << content_type << "\r\n"
-         << "Content-Length: " << body.size() << "\r\n"
+    head << "HTTP/1.1 " << r.status << ' ' << reason_phrase(r.status) << "\r\n"
+         << "Content-Type: " << r.content_type << "\r\n"
+         << "Content-Length: " << r.body.size() << "\r\n"
          << "Cache-Control: no-store\r\n"
-         << "Connection: close\r\n\r\n";
-    send_all(s, head.str() + body);
+         << "X-Content-Type-Options: nosniff\r\n";
+    if (r.status == 405) head << "Allow: GET\r\n";
+    head << "Connection: close\r\n\r\n";
+    send_all(s, head.str() + r.body);
+}
+
+HttpResponse text(int status, const std::string& body) {
+    HttpResponse r;
+    r.status = status;
+    r.content_type = "text/plain; charset=utf-8";
+    r.body = body;
+    return r;
+}
+
+HttpResponse json(int status, const std::string& body) {
+    HttpResponse r;
+    r.status = status;
+    r.content_type = "application/json";
+    r.body = body;
+    return r;
 }
 
 std::string read_file(const std::string& path, bool& ok) {
@@ -176,22 +205,39 @@ std::string api_info(const WebContext& c) {
     return buf;
 }
 
-std::string api_query(const WebContext& c, const std::string& moves_text) {
-    // Moves arrive comma-separated; parse_move_list splits on spaces.
-    std::string spaced = moves_text;
-    for (char& ch : spaced) if (ch == ',') ch = ' ';
+HttpResponse api_error(const std::string& message) {
+    return json(400, "{\"ok\":false,\"error\":\"" + json_escape(message) + "\"}");
+}
 
-    Move moves[MAX_PLIES];
+HttpResponse api_query(const WebContext& c, const std::string& moves_text) {
+    // Moves arrive comma-separated; parse_move_list splits on spaces. Only
+    // the characters a move list can contain are accepted, so anything else
+    // (quotes, slashes, control characters, stray percent signs) gets a
+    // clear error instead of being passed on.
+    std::string spaced = moves_text;
+    for (char& ch : spaced) {
+        if (ch == ',') ch = ' ';
+        bool allowed = (ch >= 'a' && ch <= 'h') || (ch >= '1' && ch <= '8') || ch == ' ' ||
+                       ch == 'n' || ch == 'r' || ch == 'q';   // b is already in a-h
+        if (!allowed)
+            return api_error("moves may only contain UCI moves (like e2e4) separated by commas");
+    }
+
+    // One slot more than allowed, so "too many moves" can be told apart from
+    // "exactly MAX_PLIES moves".
+    Move moves[MAX_PLIES + 1];
     std::string bad;
-    int len = parse_move_list(spaced, moves, MAX_PLIES, bad);
-    if (len < 0)
-        return "{\"ok\":false,\"error\":\"'" + json_escape(bad) + "' is not a move\"}";
+    int len = parse_move_list(spaced, moves, MAX_PLIES + 1, bad);
+    if (len < 0) return api_error("'" + bad + "' is not a move");
+    if (len > MAX_PLIES)
+        return api_error("too many moves: at most " + std::to_string(MAX_PLIES) +
+                         " (the dataset keeps only the opening)");
 
     Board board;
     for (int i = 0; i < len; ++i) {
         if (!board.apply(moves[i]))
-            return "{\"ok\":false,\"error\":\"move " + std::to_string(i + 1) + " (" +
-                   move_to_string(moves[i]) + ") is not possible in that position\"}";
+            return api_error("move " + std::to_string(i + 1) + " (" + move_to_string(moves[i]) +
+                             ") is not possible in that position");
     }
 
     // Statistics from all three structures, each timed separately.
@@ -219,43 +265,85 @@ std::string api_query(const WebContext& c, const std::string& moves_text) {
       << "{\"name\":\"hash\","  << json_stats(sh) << ",\"micros\":" << th << ",\"topk_micros\":" << tkh << "}],"
       << "\"trie_next\":" << json_continuations(trie_next, nt) << ","
       << "\"hash_next\":" << json_continuations(hash_next, nh) << "}";
-    return o.str();
+    return json(200, o.str());
 }
 
 // --------------------------------------------------------------------------
 // Request handling
 // --------------------------------------------------------------------------
 
-void handle(socket_t client, const WebContext& ctx, const std::string& web_dir) {
-    // Read until the end of the request headers (GET requests have no body).
+// Reads one request's headers from the socket (GET requests have no body).
+// Gives up after MAX_REQUEST_BYTES, and the socket's receive timeout stops a
+// client that connects and then sends nothing from blocking the server.
+std::string read_request(socket_t client, bool& truncated, bool& timed_out) {
     std::string request;
     char buf[4096];
-    while (request.find("\r\n\r\n") == std::string::npos && request.size() < 16384) {
+    truncated = timed_out = false;
+    while (request.find("\r\n\r\n") == std::string::npos) {
+        if (request.size() > MAX_REQUEST_BYTES) {
+            truncated = true;
+            break;
+        }
         int n = static_cast<int>(recv(client, buf, sizeof buf, 0));
-        if (n <= 0) break;
+        if (n <= 0) {
+            timed_out = n < 0;   // 0 = the client closed; < 0 = error or timeout
+            break;
+        }
         request.append(buf, static_cast<size_t>(n));
     }
+    return request;
+}
 
-    // First line: "GET /path?query HTTP/1.1"
-    std::istringstream first(request.substr(0, request.find("\r\n")));
-    std::string method, target;
-    first >> method >> target;
-    if (method != "GET") {
-        respond(client, 405, "text/plain", "only GET is supported\n");
+void set_receive_timeout(socket_t s, int seconds) {
+#if defined(_WIN32)
+    DWORD ms = static_cast<DWORD>(seconds * 1000);
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&ms), sizeof ms);
+#else
+    timeval tv;
+    tv.tv_sec = seconds;
+    tv.tv_usec = 0;
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&tv), sizeof tv);
+#endif
+}
+
+void handle(socket_t client, const WebContext& ctx, const std::string& web_dir) {
+    set_receive_timeout(client, RECV_TIMEOUT_SECS);
+    bool truncated, timed_out;
+    std::string request = read_request(client, truncated, timed_out);
+    if (request.empty()) {
+        // Nothing arrived: either the browser opened a spare connection and
+        // closed it (normal), or the client went quiet. Answer only the latter.
+        if (timed_out) respond(client, text(408, "request timed out\n"));
         return;
     }
+    respond(client, handle_request(request, truncated, ctx, web_dir));
+}
+
+}  // namespace
+
+HttpResponse handle_request(const std::string& raw, bool truncated, const WebContext& ctx,
+                            const std::string& web_dir) {
+    if (truncated || raw.size() > MAX_REQUEST_BYTES)
+        return text(431, "request headers too large\n");
+
+    // First line: "GET /path?query HTTP/1.1" - exactly three parts.
+    size_t eol = raw.find("\r\n");
+    if (eol == std::string::npos) return text(400, "malformed request\n");
+    std::istringstream first(raw.substr(0, eol));
+    std::string method, target, version, extra;
+    first >> method >> target >> version;
+    if (method.empty() || target.empty() || version.rfind("HTTP/1.", 0) != 0 || (first >> extra))
+        return text(400, "malformed request line\n");
+    if (method != "GET") return text(405, "only GET is supported\n");
+    if (target.size() > MAX_TARGET_BYTES) return text(414, "request URL too long\n");
+    if (target[0] != '/') return text(400, "the request target must start with /\n");
+
     size_t q = target.find('?');
     std::string path = target.substr(0, q);
     std::string query = q == std::string::npos ? "" : target.substr(q + 1);
 
-    if (path == "/api/info") {
-        respond(client, 200, "application/json", api_info(ctx));
-        return;
-    }
-    if (path == "/api/query") {
-        respond(client, 200, "application/json", api_query(ctx, query_param(query, "moves")));
-        return;
-    }
+    if (path == "/api/info") return json(200, api_info(ctx));
+    if (path == "/api/query") return api_query(ctx, query_param(query, "moves"));
 
     // Static files: a fixed list, so no other file on the computer can ever
     // be requested through the server.
@@ -270,15 +358,15 @@ void handle(socket_t client, const WebContext& ctx, const std::string& web_dir) 
         if (path == f.url) {
             bool ok;
             std::string body = read_file(web_dir + "/" + f.file, ok);
-            if (ok) respond(client, 200, f.type, body);
-            else respond(client, 404, "text/plain", std::string("missing ") + f.file + "\n");
-            return;
+            if (!ok) return text(404, std::string("missing ") + f.file + "\n");
+            HttpResponse r;
+            r.content_type = f.type;
+            r.body = body;
+            return r;
         }
     }
-    respond(client, 404, "text/plain", "not found\n");
+    return text(404, "not found\n");
 }
-
-}  // namespace
 
 int run_web_server(const WebContext& ctx, int port, const std::string& web_dir) {
     bool ok;
