@@ -21,13 +21,14 @@ ifeq ($(OS),Windows_NT)
 LDLIBS   += -lpsapi -lws2_32
 endif
 
-CORE_SRC := src/board.cpp src/game.cpp src/array_index.cpp src/trie_index.cpp src/hash_index.cpp
+CORE_SRC := src/board.cpp src/game.cpp src/array_index.cpp src/trie_index.cpp src/hash_index.cpp \
+            src/export.cpp
 CORE_OBJ := $(CORE_SRC:src/%.cpp=$(BUILD)/%.o)
 HEADERS  := $(wildcard src/*.h)
 
 PROGRAMS := $(BUILD)/chesstrie $(BUILD)/bench
 TESTS    := $(BUILD)/test_board $(BUILD)/test_index $(BUILD)/test_edge_cases \
-            $(BUILD)/crosscheck $(BUILD)/replay_check
+            $(BUILD)/test_export $(BUILD)/crosscheck $(BUILD)/replay_check
 
 .PHONY: all test bench web demo clean
 
@@ -57,6 +58,7 @@ test: $(TESTS)
 	./$(BUILD)/test_board
 	./$(BUILD)/test_index
 	./$(BUILD)/test_edge_cases
+	./$(BUILD)/test_export
 	./$(BUILD)/crosscheck $(SAMPLE) 2000 2000
 	./$(BUILD)/replay_check $(SAMPLE)
 

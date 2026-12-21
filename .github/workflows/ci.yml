@@ -36,8 +36,12 @@ jobs:
       - name: Run all tests
         run: make test CXX=${{ matrix.cxx }}
 
-      - name: Explorer answers a query on the sample
-        run: ./build/chesstrie --data data/sample/games_2k.uci --query "e2e4 e7e5 g1f3"
+      - name: Explorer answers a query and exports it
+        run: |
+          ./build/chesstrie --data data/sample/games_2k.uci --query "e2e4 e7e5 g1f3" --export answer.json
+          python3 -m json.tool answer.json > /dev/null
+          ./build/chesstrie --data data/sample/games_2k.uci --query "d2d4 g8f6 c2c4" --export answer.csv
+          head -5 answer.csv
 
   sanitizers:
     name: sanitizers (ASan + UBSan)

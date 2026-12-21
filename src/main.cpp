@@ -9,6 +9,8 @@
 //   ./build/chesstrie                                   (uses games_100k.uci)
 //   ./build/chesstrie --data data/processed/games_10k.uci
 //   ./build/chesstrie --query "e2e4 e7e5 g1f3"         (answer once and exit)
+//   ./build/chesstrie --query "e2e4 e7e5" --export answer.csv   (also save it;
+//                                                         .csv or .json)
 //   ./build/chesstrie --web                             (clickable board in the
 //                                                         browser: localhost:8080)
 //
@@ -16,6 +18,7 @@
 // Castling is the king's move (e1g1); promotion adds a letter (e7e8q).
 
 #include "array_index.h"
+#include "export.h"
 #include "hash_index.h"
 #include "memory.h"
 #include "trie_index.h"
@@ -94,6 +97,8 @@ struct Explorer {
     HashIndex  hash;
     size_t     games = 0;
     int        top_k = 5;
+    QueryAnswer last;            // the most recent answer, for `export`
+    bool       have_last = false;
 
     void print_row(const char* label, const Stats& s, double us) const {
         std::printf("  %-20s %10s   %s   %s   %s   %s\n", label,
@@ -117,13 +122,15 @@ struct Explorer {
         }
     }
 
-    void answer(const Move* moves, int len) {
+    // Prints the answer for this position and keeps it in `last`. Returns
+    // false if the moves cannot be played.
+    bool answer(const Move* moves, int len) {
         Board board;
         for (int i = 0; i < len; ++i) {
             if (!board.apply(moves[i])) {
                 std::printf("  Move %d (%s) is not possible in that position.\n", i + 1,
                             move_to_string(moves[i]).c_str());
-                return;
+                return false;
             }
         }
 
@@ -150,19 +157,47 @@ struct Explorer {
             std::printf("\n  The hash table found %s more game(s) that reached this same\n"
                         "  position through a different move order (transpositions).\n",
                         with_commas(sh.games() - st.games()).c_str());
+
+        QueryAnswer& a = last;
+        a.len = len;
+        for (int i = 0; i < len; ++i) a.moves[i] = moves[i];
+        a.fen = board.fen();
+        a.dataset_games = games;
+        a.array_stats = sa;  a.array_micros = ta;
+        a.trie_stats = st;   a.trie_micros = tt;
+        a.hash_stats = sh;   a.hash_micros = th;
+        a.trie_count = a.hash_count = 0;
+        have_last = true;
+
         if (sh.games() == 0) {
             std::printf("\n  No game in the dataset reached this position.\n");
-            return;
+            return true;
         }
 
-        Continuation top[64];
         int k = top_k < 64 ? top_k : 64;
-        int nt = trie.top_k(moves, len, k, top);
-        print_top("Most played next moves - trie (this exact move order):", top, nt, st.games());
-        int nh = hash.top_k(moves, len, k, top);
-        print_top("Most played next moves - hash (this position, any move order):", top, nh,
-                  sh.games());
+        a.trie_count = trie.top_k(moves, len, k, a.trie_next);
+        print_top("Most played next moves - trie (this exact move order):", a.trie_next,
+                  a.trie_count, st.games());
+        a.hash_count = hash.top_k(moves, len, k, a.hash_next);
+        print_top("Most played next moves - hash (this position, any move order):", a.hash_next,
+                  a.hash_count, sh.games());
         std::printf("\n");
+        return true;
+    }
+
+    // Saves the last answer; prints what happened.
+    bool export_last(const std::string& path) const {
+        if (!have_last) {
+            std::printf("  Nothing to export yet: ask about a position first.\n");
+            return false;
+        }
+        std::string err;
+        if (!export_answer(last, path, err)) {
+            std::printf("  export failed: %s\n", err.c_str());
+            return false;
+        }
+        std::printf("  saved to %s\n", path.c_str());
+        return true;
     }
 
     void print_sizes() const {
@@ -192,6 +227,7 @@ void print_help(int top_k) {
         "      start       statistics for the starting position\n"
         "      top N       show the N most played next moves (now %d)\n"
         "      sizes       entry counts and memory of each structure\n"
+        "      export F    save the last answer to F (.csv or .json)\n"
         "      help        this text\n"
         "      quit        leave\n\n",
         top_k);
@@ -199,6 +235,7 @@ void print_help(int top_k) {
 
 void usage(const char* prog) {
     std::printf("usage: %s [--data FILE.uci] [--games N] [--top K] [--query \"e2e4 e7e5 ...\"]\n"
+                "             [--export FILE.csv|FILE.json]   (with --query: save the answer)\n"
                 "       %s --web [--port 8080] [--web-dir web]   (browser interface)\n",
                 prog, prog);
 }
@@ -206,7 +243,7 @@ void usage(const char* prog) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::string data = DEFAULT_DATA, one_query;
+    std::string data = DEFAULT_DATA, one_query, export_path;
     bool have_query = false, web = false;
     int port = 8080;
     std::string web_dir = "web";
@@ -219,11 +256,22 @@ int main(int argc, char** argv) {
         else if (a == "--games" && i + 1 < argc)                 max_games = std::strtoul(argv[++i], nullptr, 10);
         else if (a == "--top" && i + 1 < argc)                   top_k = std::atoi(argv[++i]);
         else if ((a == "--query" || a == "-q") && i + 1 < argc) { one_query = argv[++i]; have_query = true; }
+        else if (a == "--export" && i + 1 < argc)                export_path = argv[++i];
         else if (a == "--web")                                   web = true;
         else if (a == "--port" && i + 1 < argc)                  port = std::atoi(argv[++i]);
         else if (a == "--web-dir" && i + 1 < argc)               web_dir = argv[++i];
         else if (a == "--help" || a == "-h") { usage(argv[0]); return 0; }
         else { usage(argv[0]); return 2; }
+    }
+    if (!export_path.empty()) {
+        if (!have_query) {
+            std::fprintf(stderr, "error: --export needs --query (at the prompt, use: export FILE)\n");
+            return 2;
+        }
+        if (export_format_for(export_path) == ExportFormat::NONE) {
+            std::fprintf(stderr, "error: --export file must end in .csv or .json\n");
+            return 2;
+        }
     }
 
     // ---- load -----------------------------------------------------------
@@ -279,7 +327,8 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "error: '%s' is not a move in UCI notation\n", err.c_str());
             return 2;
         }
-        ex.answer(moves, len);
+        if (!ex.answer(moves, len)) return 1;
+        if (!export_path.empty() && !ex.export_last(export_path)) return 1;
         return 0;
     }
 
@@ -302,6 +351,12 @@ int main(int argc, char** argv) {
         if (line == "quit" || line == "exit" || line == "q") break;
         if (line == "help" || line == "?") { print_help(ex.top_k); continue; }
         if (line == "sizes") { ex.print_sizes(); continue; }
+        if (line == "export" || line.rfind("export ", 0) == 0) {
+            size_t f = line.find_first_not_of(' ', 6);
+            if (f == std::string::npos) std::printf("  usage: export FILE.csv  or  export FILE.json\n");
+            else ex.export_last(line.substr(f));
+            continue;
+        }
         if (line.rfind("top", 0) == 0) {
             int k = std::atoi(line.c_str() + 3);
             if (k > 0 && k <= 64) {
