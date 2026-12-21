@@ -33,6 +33,12 @@ data/processed/*
 *.pgn
 *.pgn.zst
 *.uci
+# ...except the small sample slice, which IS committed so the tests and a
+# demo run on a fresh clone without downloading anything (data/sample/README.md).
+!data/sample/
+data/sample/*
+!data/sample/README.md
+!data/sample/games_2k.uci
 
 # ---- Benchmark outputs ----
 # The final CSV results, summary tables and verification logs ARE committed,

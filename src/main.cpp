@@ -234,7 +234,9 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "error: %s\n", err.c_str());
         std::fprintf(stderr,
                      "\nThe dataset is not in the repository (it is generated, not committed).\n"
-                     "Create it first - see README section 4.2 - or point to a file with --data.\n");
+                     "Create it first - see README section 4.2 - or point to a file with --data.\n"
+                     "To try it straight away, use the committed sample:\n"
+                     "    %s --data data/sample/games_2k.uci\n", argv[0]);
         return 1;
     }
     double load_ms = micros_since(t0) / 1000.0;

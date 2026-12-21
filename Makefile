@@ -4,6 +4,7 @@
 #   make test           build and run all unit tests
 #   make bench          run the full benchmark (needs data/processed/*.uci)
 #   make web            build and start the browser interface (localhost:8080)
+#   make demo           the explorer on the committed 2k-game sample (no download)
 #   make clean          remove build/
 #
 # Works with g++ or clang++ on Linux and macOS, and on Windows inside the
@@ -26,7 +27,9 @@ HEADERS  := $(wildcard src/*.h)
 PROGRAMS := $(BUILD)/chesstrie $(BUILD)/bench
 TESTS    := $(BUILD)/test_board $(BUILD)/test_index $(BUILD)/crosscheck $(BUILD)/replay_check
 
-.PHONY: all test bench web clean
+.PHONY: all test bench web demo clean
+
+SAMPLE   := data/sample/games_2k.uci
 
 all: $(PROGRAMS) $(TESTS)
 
@@ -54,6 +57,9 @@ bench: $(BUILD)/bench
 
 web: $(BUILD)/chesstrie
 	./$(BUILD)/chesstrie --web
+
+demo: $(BUILD)/chesstrie
+	./$(BUILD)/chesstrie --data $(SAMPLE)
 
 clean:
 	rm -rf $(BUILD)
