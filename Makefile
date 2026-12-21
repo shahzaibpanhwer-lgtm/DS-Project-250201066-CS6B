@@ -1,7 +1,8 @@
 # ChessTrie - build
 #
 #   make                build everything into build/
-#   make test           build and run all unit tests
+#   make test           build and run all tests (unit tests, then the
+#                       cross-check and replay check on the 2k sample)
 #   make bench          run the full benchmark (needs data/processed/*.uci)
 #   make web            build and start the browser interface (localhost:8080)
 #   make demo           the explorer on the committed 2k-game sample (no download)
@@ -48,9 +49,14 @@ $(BUILD)/bench: benchmarks/bench.cpp $(CORE_OBJ) $(HEADERS) | $(BUILD)
 $(BUILD)/%: tests/%.cpp $(CORE_OBJ) $(HEADERS) | $(BUILD)
 	$(CXX) $(CXXFLAGS) $< $(CORE_OBJ) -o $@ $(LDLIBS)
 
-test: $(BUILD)/test_board $(BUILD)/test_index
+# Unit tests first (hand-worked answers), then the two whole-dataset checks
+# on the committed sample: the three structures agree with each other and
+# with brute force, and every game replays with no hash drift.
+test: $(TESTS)
 	./$(BUILD)/test_board
 	./$(BUILD)/test_index
+	./$(BUILD)/crosscheck $(SAMPLE) 2000 2000
+	./$(BUILD)/replay_check $(SAMPLE)
 
 bench: $(BUILD)/bench
 	sh benchmarks/run_benchmarks.sh
