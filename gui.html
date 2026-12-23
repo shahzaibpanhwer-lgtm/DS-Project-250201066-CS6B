@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ChessTrie — Chess Opening Explorer</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:#0f1117;color:#e2e8f0;min-height:100vh}
+.header{background:linear-gradient(135deg,#1a1f2e 0%,#2d1f3d 100%);padding:24px 32px;border-bottom:1px solid #2d3748}
+.header h1{font-size:28px;font-weight:700;background:linear-gradient(135deg,#60a5fa,#a78bfa);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.header p{color:#94a3b8;margin-top:4px;font-size:14px}
+.header .meta{display:flex;gap:24px;margin-top:8px;font-size:13px;color:#64748b}
+.header .meta span{background:#1e293b;padding:4px 10px;border-radius:6px;border:1px solid #334155}
+.container{display:grid;grid-template-columns:400px 1fr;gap:24px;padding:24px 32px;max-width:1400px;margin:0 auto}
+.panel{background:#1a1f2e;border-radius:12px;border:1px solid #2d3748;padding:20px}
+.panel h2{font-size:16px;font-weight:600;margin-bottom:16px;color:#cbd5e1;display:flex;align-items:center;gap:8px}
+.panel h2 .dot{width:8px;height:8px;border-radius:50%;background:#60a5fa}
+
+/* Chess Board */
+.board-wrapper{display:flex;flex-direction:column;align-items:center}
+.board{display:grid;grid-template-columns:repeat(8,44px);grid-template-rows:repeat(8,44px);border:3px solid #4a5568;border-radius:4px;overflow:hidden;box-shadow:0 8px 32px rgba(0,0,0,0.4)}
+.cell{width:44px;height:44px;display:flex;align-items:center;justify-content:center;font-size:30px;cursor:default;position:relative}
+.cell.light{background:#e8dcc8}
+.cell.dark{background:#a17d5a}
+.cell.highlight{box-shadow:inset 0 0 0 3px #facc15}
+.rank-labels{display:flex;flex-direction:column;justify-content:space-around;padding:0 6px;font-size:12px;color:#64748b}
+.file-labels{display:flex;justify-content:space-around;padding:4px 0;font-size:12px;color:#64748b;width:352px}
+.board-container{display:flex;align-items:center;gap:0}
+.turn-badge{margin-top:12px;padding:6px 16px;border-radius:20px;font-size:13px;font-weight:600}
+.turn-badge.white{background:#f8fafc;color:#1a1f2e}
+.turn-badge.black{background:#1e293b;color:#e2e8f0;border:1px solid #4a5568}
+
+/* Input */
+.input-section{margin-top:20px}
+.input-row{display:flex;gap:8px}
+.input-row input{flex:1;background:#0f1117;border:1px solid #4a5568;border-radius:8px;padding:10px 14px;color:#e2e8f0;font-size:14px;font-family:monospace;outline:none;transition:border-color .2s}
+.input-row input:focus{border-color:#60a5fa}
+.input-row button{background:linear-gradient(135deg,#3b82f6,#8b5cf6);border:none;border-radius:8px;padding:10px 20px;color:#fff;font-weight:600;cursor:pointer;font-size:14px;transition:opacity .2s}
+.input-row button:hover{opacity:.85}
+.input-row button:disabled{opacity:.5;cursor:wait}
+.quick-buttons{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.quick-btn{background:#1e293b;border:1px solid #334155;border-radius:6px;padding:5px 10px;color:#94a3b8;font-size:12px;cursor:pointer;transition:all .2s}
+.quick-btn:hover{background:#334155;color:#e2e8f0;border-color:#4a5568}
+.move-history{margin-top:12px;font-size:13px;color:#94a3b8;min-height:20px}
+.move-history span{background:#1e293b;padding:2px 8px;border-radius:4px;margin-right:4px;font-family:monospace}
+
+/* Right side */
+.right-col{display:flex;flex-direction:column;gap:20px}
+
+/* Stats Table */
+.stats-table{width:100%;border-collapse:collapse;font-size:13px}
+.stats-table th{text-align:left;padding:8px 12px;color:#64748b;font-weight:500;border-bottom:1px solid #2d3748;font-size:12px;text-transform:uppercase;letter-spacing:.5px}
+.stats-table td{padding:8px 12px;border-bottom:1px solid #1e293b}
+.stats-table tr:hover td{background:#1e293b}
+.stats-table .name{font-weight:600;color:#e2e8f0}
+.stats-table .num{font-family:monospace;text-align:right}
+.bar-cell{width:200px}
+.bar-container{display:flex;height:18px;border-radius:4px;overflow:hidden;background:#1e293b}
+.bar-w{background:#22c55e}
+.bar-d{background:#94a3b8}
+.bar-b{background:#ef4444}
+.time-badge{background:#1e293b;padding:2px 8px;border-radius:4px;font-family:monospace;font-size:12px;color:#60a5fa}
+.transposition-note{background:linear-gradient(135deg,rgba(250,204,21,.1),rgba(251,146,60,.1));border:1px solid rgba(250,204,21,.3);border-radius:8px;padding:10px 14px;font-size:13px;color:#fbbf24;margin-top:12px;display:none}
+.transposition-note.show{display:block}
+
+/* Top Moves */
+.top-moves-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.move-card{display:flex;align-items:center;gap:12px;background:#0f1117;border:1px solid #2d3748;border-radius:8px;padding:10px 14px;transition:border-color .2s;cursor:pointer}
+.move-card:hover{border-color:#4a5568}
+.move-rank{font-size:20px;font-weight:700;color:#334155;width:28px;text-align:center}
+.move-name{font-family:monospace;font-size:16px;font-weight:700;color:#e2e8f0}
+.move-games{font-size:12px;color:#64748b}
+.move-pct{font-size:12px;color:#94a3b8}
+.move-score-bar{height:4px;border-radius:2px;background:#1e293b;width:100%;margin-top:4px;overflow:hidden}
+.move-score-fill{height:100%;border-radius:2px}
+.move-info{flex:1}
+
+/* Tabs */
+.tabs{display:flex;gap:4px;margin-bottom:16px}
+.tab{padding:6px 14px;border-radius:6px;font-size:13px;cursor:pointer;border:1px solid transparent;color:#64748b;transition:all .2s}
+.tab.active{background:#1e293b;color:#e2e8f0;border-color:#334155}
+.tab:hover:not(.active){color:#94a3b8}
+
+/* Memory Panel */
+.memory-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.mem-card{background:#0f1117;border:1px solid #2d3748;border-radius:8px;padding:14px;text-align:center}
+.mem-card .value{font-size:24px;font-weight:700;background:linear-gradient(135deg,#60a5fa,#a78bfa);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.mem-card .label{font-size:12px;color:#64748b;margin-top:4px}
+.mem-card .sub{font-size:11px;color:#4a5568;margin-top:2px}
+
+.loading{text-align:center;padding:40px;color:#64748b}
+.spinner{display:inline-block;width:24px;height:24px;border:3px solid #334155;border-top-color:#60a5fa;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(max-width:900px){.container{grid-template-columns:1fr}.top-moves-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>ChessTrie — Chess Opening Explorer</h1>
+  <p>Comparing Array, Trie & Hash Table indexing on 100,000 real Lichess games</p>
+  <div class="meta">
+    <span>Shahzaib Panhwer — 250201066</span>
+    <span>Data Structures — CS6B</span>
+    <span>IST Fall 2026</span>
+  </div>
+</div>
+
+<div class="container">
+  <!-- Left: Board -->
+  <div>
+    <div class="panel">
+      <h2><span class="dot"></span> Board Position</h2>
+      <div class="board-wrapper">
+        <div class="board-container">
+          <div class="rank-labels"><span>8</span><span>7</span><span>6</span><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div>
+          <div class="board" id="board"></div>
+        </div>
+        <div class="file-labels"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div>
+        <div class="turn-badge white" id="turnBadge">White to move</div>
+      </div>
+      <div class="input-section">
+        <div class="input-row">
+          <input type="text" id="movesInput" placeholder="e.g. e2e4 e7e5 g1f3" spellcheck="false">
+          <button id="searchBtn" onclick="doQuery()">Search</button>
+        </div>
+        <div class="quick-buttons">
+          <button class="quick-btn" onclick="setQuery('')">Start</button>
+          <button class="quick-btn" onclick="setQuery('e2e4')">1. e4</button>
+          <button class="quick-btn" onclick="setQuery('d2d4')">1. d4</button>
+          <button class="quick-btn" onclick="setQuery('e2e4 e7e5')">Italian</button>
+          <button class="quick-btn" onclick="setQuery('e2e4 c7c5')">Sicilian</button>
+          <button class="quick-btn" onclick="setQuery('e2e4 e7e5 g1f3')">King's Knight</button>
+          <button class="quick-btn" onclick="setQuery('e2e4 e7e5 g1f3 b8c6')">Four Knights</button>
+          <button class="quick-btn" onclick="setQuery('d2d4 d7d5 c2c4')">Queen's Gambit</button>
+          <button class="quick-btn" onclick="setQuery('e2e4 e7e6')">French</button>
+        </div>
+        <div class="move-history" id="moveHistory"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right: Results -->
+  <div class="right-col">
+    <div class="panel" id="statsPanel">
+      <h2><span class="dot" style="background:#22c55e"></span> Data Structure Comparison</h2>
+      <div id="statsContent">
+        <div class="loading"><div class="spinner"></div><p style="margin-top:8px">Loading engine...</p></div>
+      </div>
+      <div class="transposition-note" id="transNote"></div>
+    </div>
+
+    <div class="panel">
+      <h2><span class="dot" style="background:#f59e0b"></span> Top Continuations</h2>
+      <div class="tabs">
+        <div class="tab active" onclick="showTab('trie',this)">Trie (move order)</div>
+        <div class="tab" onclick="showTab('hash',this)">Hash (position)</div>
+      </div>
+      <div class="top-moves-grid" id="topMoves"></div>
+    </div>
+
+    <div class="panel" id="memPanel" style="display:none">
+      <h2><span class="dot" style="background:#a78bfa"></span> Memory Usage</h2>
+      <div class="memory-grid" id="memGrid"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const PIECES = {
+  'P':'&#9817;','N':'&#9816;','B':'&#9815;','R':'&#9814;','Q':'&#9813;','K':'&#9812;',
+  'p':'&#9823;','n':'&#9822;','b':'&#9821;','r':'&#9820;','q':'&#9819;','k':'&#9818;',
+  '.':''
+};
+
+let currentData = null;
+let currentTab = 'trie';
+
+function renderBoard(grid) {
+  const el = document.getElementById('board');
+  el.innerHTML = '';
+  for (let r = 0; r < 8; r++) {
+    for (let f = 0; f < 8; f++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell ' + ((r + f) % 2 === 0 ? 'light' : 'dark');
+      const piece = grid[r] ? grid[r][f] : '.';
+      cell.innerHTML = PIECES[piece] || '';
+      el.appendChild(cell);
+    }
+  }
+}
+
+function renderStats(data) {
+  const el = document.getElementById('statsContent');
+  if (!data.structures || data.structures.length === 0) {
+    el.innerHTML = '<p style="color:#64748b">No data</p>';
+    return;
+  }
+  let html = '<table class="stats-table"><tr><th>Structure</th><th style="text-align:right">Games</th><th>W / D / B</th><th style="text-align:right">Query Time</th></tr>';
+  for (const s of data.structures) {
+    html += `<tr>
+      <td class="name">${esc(s.name)}</td>
+      <td class="num">${s.games.toLocaleString()}</td>
+      <td class="bar-cell"><div class="bar-container">
+        <div class="bar-w" style="width:${s.white}%"></div>
+        <div class="bar-d" style="width:${s.draw}%"></div>
+        <div class="bar-b" style="width:${s.black}%"></div>
+      </div>
+      <div style="font-size:11px;color:#64748b;margin-top:2px">${s.white}% / ${s.draw}% / ${s.black}%</div></td>
+      <td class="num"><span class="time-badge">${esc(s.time)}</span></td>
+    </tr>`;
+  }
+  html += '</table>';
+  el.innerHTML = html;
+
+  const note = document.getElementById('transNote');
+  if (data.transpositions > 0) {
+    note.className = 'transposition-note show';
+    note.innerHTML = `<strong>Transpositions detected!</strong> The hash table found <strong>${data.transpositions}</strong> additional game(s) that reached this same position through a different move order. This demonstrates the advantage of position-based (Zobrist hash) indexing over move-sequence indexing.`;
+  } else {
+    note.className = 'transposition-note';
+  }
+}
+
+function renderTopMoves(tab) {
+  const el = document.getElementById('topMoves');
+  if (!currentData) { el.innerHTML = ''; return; }
+  const moves = tab === 'trie' ? currentData.top_moves_trie : currentData.top_moves_hash;
+  if (!moves || moves.length === 0) {
+    el.innerHTML = '<p style="color:#64748b;grid-column:1/-1">No continuations found.</p>';
+    return;
+  }
+  let html = '';
+  for (let i = 0; i < moves.length; i++) {
+    const m = moves[i];
+    const score = m.white_score;
+    const color = score >= 55 ? '#22c55e' : score <= 45 ? '#ef4444' : '#94a3b8';
+    html += `<div class="move-card" onclick="appendMove('${m.move}')">
+      <div class="move-rank">${i+1}</div>
+      <div class="move-info">
+        <div class="move-name">${esc(m.move)}</div>
+        <div class="move-games">${m.games.toLocaleString()} games</div>
+        <div class="move-pct">${esc(m.pct)} of games here &bull; White scores ${score}%</div>
+        <div class="move-score-bar"><div class="move-score-fill" style="width:${score}%;background:${color}"></div></div>
+      </div>
+    </div>`;
+  }
+  el.innerHTML = html;
+}
+
+function showTab(tab, btn) {
+  currentTab = tab;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  renderTopMoves(tab);
+}
+
+function setQuery(q) {
+  document.getElementById('movesInput').value = q;
+  doQuery();
+}
+
+function appendMove(m) {
+  const inp = document.getElementById('movesInput');
+  const cur = inp.value.trim();
+  inp.value = cur ? cur + ' ' + m : m;
+  doQuery();
+}
+
+async function doQuery() {
+  const inp = document.getElementById('movesInput');
+  const btn = document.getElementById('searchBtn');
+  const moves = inp.value.trim();
+  btn.disabled = true;
+  btn.textContent = '...';
+  try {
+    const url = moves ? `/api/query?moves=${encodeURIComponent(moves)}` : '/api/query?moves=';
+    const resp = await fetch(url);
+    const data = await resp.json();
+    if (data.error) throw new Error(data.error);
+    currentData = data;
+    renderBoard(data.board);
+    renderStats(data);
+    renderTopMoves(currentTab);
+
+    const badge = document.getElementById('turnBadge');
+    badge.textContent = data.side_to_move + ' to move';
+    badge.className = 'turn-badge ' + (data.side_to_move === 'White' ? 'white' : 'black');
+
+    const hist = document.getElementById('moveHistory');
+    if (moves) {
+      const parts = moves.split(/\s+/);
+      let h = '';
+      for (let i = 0; i < parts.length; i++) {
+        if (i % 2 === 0) h += `<span>${Math.floor(i/2)+1}.</span>`;
+        h += `<span>${esc(parts[i])}</span>`;
+      }
+      hist.innerHTML = h;
+    } else {
+      hist.innerHTML = '<span>Starting position</span>';
+    }
+
+    if (data.structures.length > 0) {
+      document.getElementById('memPanel').style.display = 'block';
+      const mg = document.getElementById('memGrid');
+      const names = ['Array Index', 'Trie Index', 'Hash Table'];
+      const colors = ['#22c55e', '#3b82f6', '#a78bfa'];
+      let mhtml = '';
+      for (let i = 0; i < data.structures.length; i++) {
+        const s = data.structures[i];
+        mhtml += `<div class="mem-card">
+          <div class="value" style="background:linear-gradient(135deg,${colors[i]},${colors[(i+1)%3]});-webkit-background-clip:text;-webkit-text-fill-color:transparent">${s.games.toLocaleString()}</div>
+          <div class="label">${names[i] || s.name}</div>
+          <div class="sub">games indexed</div>
+        </div>`;
+      }
+      mg.innerHTML = mhtml;
+    }
+  } catch(e) {
+    document.getElementById('statsContent').innerHTML = `<p style="color:#ef4444">Error: ${esc(e.message)}</p>`;
+  }
+  btn.disabled = false;
+  btn.textContent = 'Search';
+}
+
+function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+document.getElementById('movesInput').addEventListener('keydown', e => { if (e.key === 'Enter') doQuery(); });
+
+doQuery();
+</script>
+</body>
+</html>
